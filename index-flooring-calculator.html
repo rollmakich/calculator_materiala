@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Калькулятор напольного покрытия</title>
+<link href="https://fonts.googleapis.com/css2?family=Tektur:wght@400;500;700&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0f0f0f; --surface: #161616; --surface2: #1e1e1e;
+    --border: #2a2a2a; --accent: #d4ff00; --accent2: #ff6b35;
+    --text: #f0f0f0; --muted: #666; --green: #00e676; --red: #ff4444; --blue: #40c4ff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'JetBrains Mono', monospace; min-height: 100vh; padding: 24px 16px; }
+  .header { text-align: center; margin-bottom: 40px; }
+  .header h1 { font-family: 'Tektur', sans-serif; font-size: clamp(22px,5vw,36px); font-weight: 700; letter-spacing: -0.02em; color: var(--accent); text-transform: uppercase; }
+  .header p { color: var(--muted); font-size: 12px; margin-top: 6px; letter-spacing: 0.1em; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-width: 860px; margin: 0 auto; }
+  @media(max-width:620px){ .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .card.full { grid-column: 1/-1; }
+  .card-label { font-family: 'Tektur', sans-serif; font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .card-label::before { content:''; display:inline-block; width:6px; height:6px; background:var(--accent); border-radius:50%; flex-shrink:0; }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+  .field-row.single { grid-template-columns: 1fr; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  label { font-size: 11px; color: var(--muted); letter-spacing: 0.05em; }
+  input[type="number"] { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 15px; padding: 10px 12px; width: 100%; transition: border-color 0.2s; -moz-appearance: textfield; }
+  input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; }
+  input[type="number"]:focus { outline: none; border-color: var(--accent); }
+  .unit { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .toggle-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; padding: 12px 14px; background: var(--surface2); border-radius: 8px; border: 1px solid var(--border); cursor: pointer; transition: border-color 0.2s; }
+  .toggle-row:hover { border-color: var(--accent); }
+  .toggle-row.active { border-color: var(--accent); background: rgba(212,255,0,0.04); }
+  .toggle-switch { width: 34px; height: 18px; background: var(--border); border-radius: 9px; position: relative; flex-shrink: 0; transition: background 0.2s; }
+  .toggle-switch::after { content:''; position:absolute; width:12px; height:12px; background:#555; border-radius:50%; top:3px; left:3px; transition: all 0.2s; }
+  .toggle-row.active .toggle-switch { background: rgba(212,255,0,0.3); }
+  .toggle-row.active .toggle-switch::after { background: var(--accent); left:19px; }
+  .toggle-label { font-size: 12px; color: var(--muted); line-height: 1.4; }
+  .toggle-row.active .toggle-label { color: var(--text); }
+
+  .reuse-opts { transition: opacity 0.2s; }
+
+  .direction-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .dir-btn { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; color: var(--muted); cursor: pointer; font-family: 'Tektur', sans-serif; font-size: 12px; letter-spacing: 0.05em; padding: 12px 8px; text-align: center; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .dir-btn svg { opacity: 0.5; transition: opacity 0.2s; }
+  .dir-btn.active { background: rgba(212,255,0,0.08); border-color: var(--accent); color: var(--accent); }
+  .dir-btn.active svg { opacity: 1; }
+
+  .viz-wrap { background: var(--surface2); border-radius: 10px; padding: 16px; display: flex; align-items: center; justify-content: center; min-height: 200px; }
+  canvas#roomCanvas { max-width: 100%; border-radius: 6px; }
+
+  .results-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin-bottom: 16px; }
+  @media(max-width:500px){ .results-grid { grid-template-columns: 1fr 1fr; } }
+  .result-card { background: var(--surface2); border-radius: 10px; padding: 14px; border: 1px solid var(--border); transition: all 0.3s; }
+  .result-card.hi-y { background: rgba(212,255,0,0.06); border-color: var(--accent); }
+  .result-card.hi-g { background: rgba(0,230,118,0.06); border-color: var(--green); }
+  .result-card.hi-o { background: rgba(255,107,53,0.06); border-color: var(--accent2); }
+  .result-card .val { font-family: 'Tektur', sans-serif; font-size: 22px; font-weight: 700; color: var(--accent); line-height: 1; margin-bottom: 4px; }
+  .result-card.hi-g .val { color: var(--green); }
+  .result-card.hi-o .val { color: var(--accent2); }
+  .result-card .lbl { font-size: 10px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
+  .result-card .sub { font-size: 10px; color: var(--muted); margin-top: 4px; }
+
+  .rows-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .rows-table th { color: var(--muted); font-weight: 400; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+  .rows-table td { padding: 7px 10px; border-bottom: 1px solid rgba(255,255,255,0.04); color: var(--text); }
+  .rows-table tr:hover td { background: rgba(255,255,255,0.02); }
+  .c-cut { color: var(--accent2); } .c-green { color: var(--green); } .c-blue { color: var(--blue); } .c-muted { color: var(--muted); }
+
+  .scroll-wrap { max-height: 260px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+  .divider { height: 1px; background: var(--border); margin: 16px 0; }
+  .summary-line { display: flex; justify-content: space-between; font-size: 12px; padding: 5px 0; color: var(--muted); gap: 8px; }
+  .summary-line span:last-child { color: var(--text); text-align: right; }
+  .summary-line .saved { color: var(--green); }
+
+  .badge { display: inline-block; background: rgba(0,230,118,0.12); color: var(--green); border-radius: 4px; font-size: 10px; padding: 2px 6px; }
+  .badge.warn { background: rgba(255,107,53,0.12); color: var(--accent2); }
+  .badge.info { background: rgba(64,196,255,0.12); color: var(--blue); }
+
+  .legend { display: flex; gap: 16px; font-size: 10px; color: var(--muted); flex-wrap: wrap; margin-top: 10px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Калькулятор покрытия</h1>
+  <p>Ламинат · Паркет · Доска · Плитка</p>
+</div>
+
+<div class="grid">
+
+  <div class="card">
+    <div class="card-label">Помещение</div>
+    <div class="field-row">
+      <div class="field"><label>Длина комнаты</label><input type="number" id="roomLen" value="4200" min="1"><span class="unit">мм</span></div>
+      <div class="field"><label>Ширина комнаты</label><input type="number" id="roomWid" value="3100" min="1"><span class="unit">мм</span></div>
+    </div>
+    <div class="field-row single">
+      <div class="field"><label>Зазор у стен (с каждой стороны)</label><input type="number" id="gap" value="10" min="0"><span class="unit">мм</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Материал</div>
+    <div class="field-row">
+      <div class="field"><label>Длина элемента</label><input type="number" id="matLen" value="1200" min="1"><span class="unit">мм</span></div>
+      <div class="field"><label>Ширина элемента</label><input type="number" id="matWid" value="190" min="1"><span class="unit">мм</span></div>
+    </div>
+    <div class="field-row single">
+      <div class="field"><label>Шов между элементами</label><input type="number" id="joint" value="0" min="0"><span class="unit">мм</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Направление укладки</div>
+    <div class="direction-toggle">
+      <button class="dir-btn active" id="btn-along" onclick="setDir('along')">
+        <svg width="48" height="36" viewBox="0 0 48 36">
+          <rect x="2" y="4" width="44" height="7" rx="1" fill="currentColor"/>
+          <rect x="2" y="14" width="44" height="7" rx="1" fill="currentColor"/>
+          <rect x="2" y="24" width="44" height="7" rx="1" fill="currentColor"/>
+          <path d="M24 2L27 6M24 2L21 6" stroke="#d4ff00" stroke-width="1.5" fill="none"/>
+          <path d="M24 34L27 30M24 34L21 30" stroke="#d4ff00" stroke-width="1.5" fill="none"/>
+        </svg>
+        Вдоль длинной стены
+      </button>
+      <button class="dir-btn" id="btn-across" onclick="setDir('across')">
+        <svg width="48" height="36" viewBox="0 0 48 36">
+          <rect x="4" y="2" width="9" height="32" rx="1" fill="currentColor"/>
+          <rect x="16" y="2" width="9" height="32" rx="1" fill="currentColor"/>
+          <rect x="28" y="2" width="9" height="32" rx="1" fill="currentColor"/>
+          <rect x="40" y="2" width="6" height="32" rx="1" fill="currentColor"/>
+          <path d="M2 18L6 15M2 18L6 21" stroke="#d4ff00" stroke-width="1.5" fill="none"/>
+          <path d="M46 18L42 15M46 18L42 21" stroke="#d4ff00" stroke-width="1.5" fill="none"/>
+        </svg>
+        Вдоль короткой стены
+      </button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Схема укладки</div>
+    <div class="viz-wrap"><canvas id="roomCanvas" width="320" height="200"></canvas></div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot" style="background:rgba(139,111,78,0.7)"></div>Целый</div>
+      <div class="legend-item"><div class="legend-dot" style="background:rgba(255,107,53,0.5)"></div>Обрезок-конец</div>
+      <div class="legend-item" id="lgReuse" style="display:none"><div class="legend-dot" style="background:rgba(64,196,255,0.5)"></div>Переиспользован</div>
+    </div>
+  </div>
+
+  <!-- Переиспользование -->
+  <div class="card full">
+    <div class="card-label">Переиспользование обрезков</div>
+    <div class="toggle-row" id="reuseToggle" onclick="toggleReuse()">
+      <div class="toggle-switch"></div>
+      <div class="toggle-label">Укладывать обрезок конца ряда в начало следующего</div>
+    </div>
+    <div class="reuse-opts" id="reuseOpts" style="opacity:0.3;pointer-events:none">
+      <div class="field-row">
+        <div class="field">
+          <label>Мин. длина обрезка для переиспользования</label>
+          <input type="number" id="minRemnant" value="300" min="1">
+          <span class="unit">мм · если меньше — выбрасывается, берётся новый элемент</span>
+        </div>
+        <div class="field">
+          <label>Фиксированное смещение рядов (0 = авто)</label>
+          <input type="number" id="fixedOffset" value="0" min="0">
+          <span class="unit">мм · 0 = автоматически от обрезка предыдущего ряда</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Результаты -->
+  <div class="card full">
+    <div class="card-label">Результат</div>
+    <div class="results-grid">
+      <div class="result-card hi-y">
+        <div class="val" id="rBuy">—</div>
+        <div class="lbl">Купить элементов</div>
+        <div class="sub" id="rBuySub"></div>
+      </div>
+      <div class="result-card hi-g">
+        <div class="val" id="rSaved">—</div>
+        <div class="lbl">Экономия от обрезков</div>
+        <div class="sub" id="rSavedSub"></div>
+      </div>
+      <div class="result-card hi-o">
+        <div class="val" id="rWaste">—</div>
+        <div class="lbl">Отход материала</div>
+        <div class="sub" id="rWasteSub"></div>
+      </div>
+      <div class="result-card">
+        <div class="val" id="rRows">—</div>
+        <div class="lbl">Рядов</div>
+      </div>
+      <div class="result-card">
+        <div class="val" id="rLastWidth">—</div>
+        <div class="lbl">Последний ряд, мм</div>
+      </div>
+      <div class="result-card">
+        <div class="val" id="rArea">—</div>
+        <div class="lbl">Площадь, м²</div>
+      </div>
+    </div>
+    <div class="divider"></div>
+    <div class="summary-line"><span>Чистая площадь помещения</span><span id="sArea">—</span></div>
+    <div class="summary-line"><span>Рабочая площадь (за вычетом зазоров)</span><span id="sWorkArea">—</span></div>
+    <div class="summary-line"><span>Площадь 1 элемента</span><span id="sMatArea">—</span></div>
+    <div class="summary-line"><span>Всего позиций уложено</span><span id="sPlaced">—</span></div>
+    <div class="summary-line"><span>Из них: новые элементы куплены</span><span id="sBought">—</span></div>
+    <div class="summary-line"><span>Из них: переиспользованы обрезки</span><span id="sReused" class="saved">—</span></div>
+    <div class="summary-line"><span>Выброшено (слишком короткие обрезки)</span><span id="sDiscarded">—</span></div>
+  </div>
+
+  <!-- Таблица -->
+  <div class="card full">
+    <div class="card-label">Детализация по рядам <span id="rowsBadge" class="badge" style="margin-left:6px">0 рядов</span></div>
+    <div class="scroll-wrap">
+      <table class="rows-table">
+        <thead>
+          <tr>
+            <th>Ряд</th>
+            <th>Старт (мм)</th>
+            <th>Целых в ряду</th>
+            <th>Уложено от последней (мм)</th>
+            <th>Обрезок → след. ряд (мм)</th>
+            <th>Куплено новых</th>
+          </tr>
+        </thead>
+        <tbody id="rowsBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let direction = 'along';
+let reuseOn = false;
+
+function setDir(d) {
+  direction = d;
+  document.getElementById('btn-along').classList.toggle('active', d==='along');
+  document.getElementById('btn-across').classList.toggle('active', d==='across');
+  calc();
+}
+
+function toggleReuse() {
+  reuseOn = !reuseOn;
+  document.getElementById('reuseToggle').classList.toggle('active', reuseOn);
+  const opts = document.getElementById('reuseOpts');
+  opts.style.opacity = reuseOn ? '1' : '0.3';
+  opts.style.pointerEvents = reuseOn ? 'auto' : 'none';
+  document.getElementById('lgReuse').style.display = reuseOn ? 'flex' : 'none';
+  calc();
+}
+
+function v(id) { return parseFloat(document.getElementById(id).value) || 0; }
+
+function calcRow(spanDir, ML, joint, startPieceIn, minRem) {
+  // startPieceIn: длина обрезка, который хотим положить первым (0 = нет)
+  const plankStep = ML + joint;
+  let startPiece = 0, usedRemnant = false, discarded = false;
+
+  if (startPieceIn > 0) {
+    if (startPieceIn >= minRem) { startPiece = startPieceIn; usedRemnant = true; }
+    else { discarded = true; }
+  }
+
+  const remaining = spanDir - startPiece;
+  const fullNew = Math.floor(remaining / plankStep);
+  const tail = remaining - fullNew * plankStep; // уложено от последней планки
+
+  // Обрезок уходящий в следующий ряд
+  const endRemnant = tail > 0 ? ML - tail : 0;
+  const needEndPlank = tail > 0;
+
+  const newPlanks = fullNew + (needEndPlank ? 1 : 0);
+  const totalPositions = (usedRemnant ? 1 : 0) + fullNew + (needEndPlank ? 1 : 0);
+
+  return {
+    newPlanks, usedRemnant, discarded,
+    startPiece: Math.round(startPiece),
+    endRemnant: Math.round(endRemnant),
+    tailUsed: Math.round(tail),
+    fullNew,
+    totalPositions
+  };
+}
+
+function calc() {
+  const RL = v('roomLen'), RW = v('roomWid'), gap = v('gap');
+  const ML = v('matLen'), MW = v('matWid'), joint = v('joint');
+  const minRem = reuseOn ? (v('minRemnant') || 300) : Infinity;
+  const fixedOff = reuseOn ? v('fixedOffset') : 0;
+
+  if (!RL || !RW || !ML || !MW) return;
+
+  const workLen = RL - gap * 2;
+  const workWid = RW - gap * 2;
+  const spanDir = direction === 'along' ? workLen : workWid;
+  const rowDir  = direction === 'along' ? workWid : workLen;
+
+  const rowStep = MW + joint;
+  const rowCount = Math.ceil(rowDir / rowStep);
+  const lastRowWidth = rowDir - (rowCount - 1) * rowStep;
+
+  const rows = [];
+  let totalNew = 0, totalReused = 0, totalDiscarded = 0, totalPositions = 0;
+  let nextRemnant = 0;
+
+  for (let i = 0; i < rowCount; i++) {
+    const startIn = reuseOn
+      ? (fixedOff > 0 ? (i > 0 ? fixedOff : 0) : nextRemnant)
+      : 0;
+    const r = calcRow(spanDir, ML, joint, startIn, minRem);
+
+    rows.push({ ...r, rowN: i+1, isLast: i===rowCount-1, rowWidth: i===rowCount-1 ? Math.round(lastRowWidth) : Math.round(MW) });
+    totalNew += r.newPlanks;
+    if (r.usedRemnant) totalReused++;
+    if (r.discarded) totalDiscarded++;
+    totalPositions += r.totalPositions;
+    nextRemnant = r.endRemnant;
+  }
+
+  // Без reuse — для сравнения
+  const noReuseBuy = rowCount * Math.ceil(spanDir / (ML + joint));
+  const saved = noReuseBuy - totalNew;
+
+  // Отход: (куплено×ML) - (уложено суммарно)
+  const boughtLen = totalNew * ML;
+  const usedLen = spanDir * rowCount; // сумма длин по рядам (упрощённо)
+  const wastePct = boughtLen > 0 ? (Math.max(0, boughtLen - usedLen) / boughtLen * 100).toFixed(1) : 0;
+  const wasteM = Math.round(Math.max(0, boughtLen - usedLen) / 1000);
+
+  setV('rBuy', totalNew);
+  document.getElementById('rBuySub').textContent = reuseOn && saved > 0 ? `вместо ${noReuseBuy} без переиспользования` : '';
+  setV('rSaved', reuseOn ? (saved > 0 ? '−'+saved+' шт' : '0 шт') : '—');
+  document.getElementById('rSavedSub').textContent = reuseOn ? (totalReused+' рядов началось с обрезка') : 'режим отключён';
+  setV('rWaste', wastePct + '%');
+  document.getElementById('rWasteSub').textContent = wasteM + ' погонных м';
+  setV('rRows', rowCount);
+  setV('rLastWidth', Math.round(lastRowWidth) + ' мм' + (lastRowWidth < MW ? ' ✂' : ''));
+  setV('rArea', (RL * RW / 1e6).toFixed(2));
+  setV('sArea', (RL*RW/1e6).toFixed(3)+' м²');
+  setV('sWorkArea', (workLen*workWid/1e6).toFixed(3)+' м²');
+  setV('sMatArea', (ML*MW/1e6).toFixed(4)+' м²');
+  setV('sPlaced', totalPositions+' шт');
+  setV('sBought', totalNew+' шт');
+  setV('sReused', reuseOn ? totalReused+' шт' : '—');
+  setV('sDiscarded', reuseOn ? totalDiscarded+' шт' : '—');
+
+  document.getElementById('rowsBadge').textContent = rowCount + ' рядов';
+  document.getElementById('rowsBody').innerHTML = rows.map(r => {
+    const startTd = r.startPiece > 0
+      ? `<td class="c-blue">${r.startPiece} <span class="badge info">reuse</span></td>`
+      : r.discarded
+      ? `<td class="c-muted">выброшен ✗</td>`
+      : `<td class="c-muted">—</td>`;
+    return `<tr>
+      <td>${r.rowN}${r.isLast?' <span class="badge warn">посл.</span>':''}${r.rowWidth < Math.round(MW)?' ✂':''}</td>
+      ${startTd}
+      <td class="c-green">${r.fullNew}</td>
+      <td class="${r.tailUsed>0?'c-cut':'c-muted'}">${r.tailUsed>0?r.tailUsed:'—'}</td>
+      <td class="${r.endRemnant>0?'c-green':'c-muted'}">${r.endRemnant>0?r.endRemnant:'—'}</td>
+      <td>${r.newPlanks}</td>
+    </tr>`;
+  }).join('');
+
+  drawCanvas(RL, RW, gap, ML, MW, joint, direction, workLen, workWid, rows, reuseOn);
+}
+
+function setV(id, val) { const e = document.getElementById(id); if(e) e.textContent = val; }
+
+function drawCanvas(RL, RW, gap, ML, MW, joint, dir, workLen, workWid, rows, showReuse) {
+  const canvas = document.getElementById('roomCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  const pad = 28;
+  const cw = W-pad*2, ch = H-pad*2;
+  const scale = Math.min(cw/RL, ch/RW);
+  const rw = RL*scale, rh = RW*scale;
+  const ox = pad+(cw-rw)/2, oy = pad+(ch-rh)/2;
+
+  ctx.fillStyle='#1a1a1a'; ctx.strokeStyle='#3a3a3a'; ctx.lineWidth=1.5;
+  ctx.fillRect(ox,oy,rw,rh); ctx.strokeRect(ox,oy,rw,rh);
+
+  const gx = gap*scale;
+  ctx.strokeStyle='rgba(212,255,0,0.2)'; ctx.lineWidth=0.5; ctx.setLineDash([3,3]);
+  ctx.strokeRect(ox+gx,oy+gx,rw-gx*2,rh-gx*2); ctx.setLineDash([]);
+
+  const wl = workLen*scale, ww = workWid*scale;
+  const mlS = ML*scale, mwS = MW*scale, jS = joint*scale;
+  const stepW = mwS+jS, stepL = mlS+jS;
+  const sx = ox+gx, sy = oy+gx;
+
+  rows.forEach((row, ri) => {
+    const spS = row.startPiece * scale;
+    if (dir === 'along') {
+      const ry = ri*stepW; if(ry>=ww) return;
+      const rowH = Math.min(mwS, ww-ry);
+      let cx = 0;
+      if (showReuse && row.startPiece > 0) {
+        const pw = Math.min(spS, wl);
+        ctx.fillStyle='rgba(64,196,255,0.4)'; ctx.fillRect(sx+cx,sy+ry,pw,rowH);
+        ctx.strokeStyle='rgba(64,196,255,0.6)'; ctx.lineWidth=0.5; ctx.strokeRect(sx+cx,sy+ry,pw,rowH);
+        cx += spS+jS;
+      }
+      while(cx < wl-0.5) {
+        const pw = Math.min(mlS, wl-cx);
+        const isEnd = cx+mlS > wl-0.5;
+        ctx.fillStyle = isEnd?'rgba(255,107,53,0.4)':'rgba(139,111,78,0.55)';
+        ctx.fillRect(sx+cx,sy+ry,pw,rowH);
+        ctx.strokeStyle = isEnd?'rgba(255,107,53,0.7)':'rgba(80,60,35,0.8)';
+        ctx.lineWidth=0.5; ctx.strokeRect(sx+cx,sy+ry,pw,rowH);
+        cx += stepL;
+      }
+    } else {
+      const rx = ri*stepW; if(rx>=wl) return;
+      const rowW = Math.min(mwS, wl-rx);
+      let cy = 0;
+      if (showReuse && row.startPiece > 0) {
+        const ph = Math.min(spS, ww);
+        ctx.fillStyle='rgba(64,196,255,0.4)'; ctx.fillRect(sx+rx,sy+cy,rowW,ph);
+        ctx.strokeStyle='rgba(64,196,255,0.6)'; ctx.lineWidth=0.5; ctx.strokeRect(sx+rx,sy+cy,rowW,ph);
+        cy += spS+jS;
+      }
+      while(cy < ww-0.5) {
+        const ph = Math.min(mlS, ww-cy);
+        const isEnd = cy+mlS > ww-0.5;
+        ctx.fillStyle = isEnd?'rgba(255,107,53,0.4)':'rgba(139,111,78,0.55)';
+        ctx.fillRect(sx+rx,sy+cy,rowW,ph);
+        ctx.strokeStyle = isEnd?'rgba(255,107,53,0.7)':'rgba(80,60,35,0.8)';
+        ctx.lineWidth=0.5; ctx.strokeRect(sx+rx,sy+cy,rowW,ph);
+        cy += stepL;
+      }
+    }
+  });
+
+  // Arrow
+  ctx.strokeStyle='#d4ff00'; ctx.lineWidth=1.5;
+  if(dir==='along') {
+    const ax=ox+rw/2, ay=oy-12;
+    ctx.beginPath(); ctx.moveTo(ax-14,ay); ctx.lineTo(ax+14,ay);
+    ctx.moveTo(ax+14,ay); ctx.lineTo(ax+9,ay-5); ctx.moveTo(ax+14,ay); ctx.lineTo(ax+9,ay+5); ctx.stroke();
+  } else {
+    const ax=ox-12, ay=oy+rh/2;
+    ctx.beginPath(); ctx.moveTo(ax,ay-14); ctx.lineTo(ax,ay+14);
+    ctx.moveTo(ax,ay+14); ctx.lineTo(ax-5,ay+9); ctx.moveTo(ax,ay+14); ctx.lineTo(ax+5,ay+9); ctx.stroke();
+  }
+
+  ctx.fillStyle='#888'; ctx.font='10px JetBrains Mono'; ctx.textAlign='center';
+  ctx.fillText(Math.round(RL/10)+' см', ox+rw/2, oy+rh+18);
+  ctx.save(); ctx.translate(ox-16, oy+rh/2); ctx.rotate(-Math.PI/2);
+  ctx.fillText(Math.round(RW/10)+' см', 0, 0); ctx.restore();
+}
+
+['roomLen','roomWid','gap','matLen','matWid','joint','minRemnant','fixedOffset'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('input', calc);
+});
+
+calc();
+</script>
+</body>
+</html>
